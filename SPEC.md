@@ -192,7 +192,47 @@ Add `TestParseQuantity` with a struct table of two fields, `hex, want string`, a
 
 ### 2.7 Fuzz it
 
-This task adds one rule over random numbers: writing a number in hex and parsing it gives back the same number.
+This task adds a fuzz test, and it first works out the property the test checks, because the code only makes sense once you know what must hold and why.
+
+#### What a property is
+
+This part explains what a fuzz test checks, which is different from what a table test checks.
+
+A property is a statement about your function that is true for every input, not just for the inputs you picked. Task 2.6 checks eight answers you chose by hand, while a fuzz test checks one statement against thousands of inputs the fuzzer picks for you. It is the same idea as a Foundry invariant such as "total supply equals the sum of all balances", which must hold no matter what sequence of calls came before.
+
+You find a property by asking "what do I know about the right answer without working it out myself?" Most properties come in one of three shapes.
+
+| Shape | What it says | Example |
+|---|---|---|
+| Round trip | doing something and then undoing it gives back what you started with | ethkit: converting ether to wei and back gives the same amount |
+| Second opinion | another way of getting the answer, one you already trust, must agree with yours | this task |
+| Never changes | some part of the input comes out of the function untouched | ethkit: lowercasing a checksummed address gives back the lowercase input |
+
+#### The property in this task
+
+This part states the property for `ParseQuantity` and argues why it has to be true.
+
+The property is this: for every `uint64` number `n`, `ParseQuantity` of `n` written in hex returns `n` written in decimal, with no error.
+
+It holds because hex and decimal are two ways of writing the same number, the way "twelve" and "12" are. `ParseQuantity` only changes how the number is written, never its value, so whatever number goes in must come out. That is just the definition of the function, stated for all inputs at once, and most good properties are exactly that.
+
+To check it, you need the right answer for a random `n` without using your own code, and that is where the second opinion comes in. Go's standard library already writes numbers both ways: `fmt.Sprintf("0x%x", n)` gives hex, and `strconv.FormatUint(n, 10)` gives decimal. Many programs rely on both, so when your result disagrees with them, the bug is almost certainly yours. The tradeoff is that the test can only reach inputs the second opinion can produce, which leads to its blind spots below.
+
+The property catches mistakes that break ordinary numbers. Reading the body in base 10 instead of 16 fails it, and so does slicing off one character too many or too few with the `0x`. The backwards check you had in `isHex` during task 2.3 would also fail it on every input, since it rejected valid characters.
+
+It misses three things, and each one is covered by another test.
+
+| Blind spot | Why the fuzzer never reaches it | Covered by |
+|---|---|---|
+| capital letters | `%x` writes lowercase only | the `0x1B4` row in task 2.6 |
+| numbers above `uint64` | the fuzzer only generates `uint64` | the last row in task 2.6 |
+| bad input | every generated string is valid hex | task 2.4 |
+
+So the three tests split the work. Task 2.4 checks bad input, task 2.6 checks edge cases you chose, and this task checks ordinary input in bulk.
+
+#### Write it
+
+This part turns the property into code.
 
 ```go
 func FuzzParseQuantity(f *testing.F) {
@@ -204,9 +244,9 @@ func FuzzParseQuantity(f *testing.F) {
 }
 ```
 
-`%x` formats a number in lowercase hex, so for 436 `hex` is `"0x1b4"`. Get the expected answer with `strconv.FormatUint(n, 10)`, which writes `n` in base 10, then call `ParseQuantity(hex)` and check that it returns no error and that the result equals the expected answer. Add `"fmt"` and `"strconv"` to the test imports.
+`f.Add` gives the fuzzer a starting number, and Go then varies it. For 436, `hex` is `"0x1b4"`. Get the second opinion with `want := strconv.FormatUint(n, 10)`, then call `ParseQuantity(hex)` and write the property as two checks: the error is `nil`, and the result equals `want`. Add `"fmt"` and `"strconv"` to the test imports.
 
-Run it with `go test -fuzz=FuzzParseQuantity -fuzztime=30s ./rpc`. The fuzzer only produces numbers that fit in a `uint64`, so it never reaches the big values, which is why task 2.6 has fixed rows for them.
+Run it with `go test -fuzz=FuzzParseQuantity -fuzztime=30s ./rpc`. To see the property do its job, change the `16` in `SetString` to `10`, fuzz again, and watch it fail straight away on the starting number, because `1b4` is not a valid number in base 10. Put the `16` back.
 
 Done when `go test ./rpc` passes and 30 seconds of fuzzing finds nothing.
 
