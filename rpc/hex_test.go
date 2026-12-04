@@ -1,6 +1,10 @@
 package rpc
 
-import "testing"
+import (
+	"fmt"
+	"strconv"
+	"testing"
+)
 
 func TestParseQuantityErrors(t *testing.T) {
 	cases := []string{
@@ -48,4 +52,22 @@ func TestParseQuantity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func FuzzParseQuantity(f *testing.F) {
+	// sets Fuzzer's first input
+	f.Add(uint64(436))
+	// Run the fuzzer starting from the 436(0x1b4) input.
+	f.Fuzz(func(t *testing.T, num uint64) {
+		hex := fmt.Sprintf("0x%x", num)
+		want := strconv.FormatUint(num, 10)
+
+		got, err := ParseQuantity(hex)
+		if err != nil {
+			t.Fatalf("ParseQuantity(%q): %v", hex, err)
+		}
+		if got != want {
+			t.Fatalf("expected num %q, received %q", want, got)
+		}
+	})
 }
