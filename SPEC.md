@@ -324,7 +324,7 @@ func (c *Client) Call(method string, params ...any) (string, error) {
 
 `(c *Client)` before the name attaches the function to `Client`, so you call it as `client.Call(...)`, and inside it `c` is that client, much like calling a function on a contract instance. `params ...any` accepts any number of arguments, so `Call("eth_blockNumber")` and `Call("eth_getBalance", addr, "latest")` both work, and inside the function `params` is a slice.
 
-The body has three lines of work.
+Inside `Call`, write these three steps.
 
 1. When no params were passed, `params` is `nil`, and `encoding/json` writes a `nil` slice as `null`. JSON-RPC wants an empty list, so set `params = []any{}` when `params == nil`.
 2. Build the JSON with `body, err := json.Marshal(request{JSONRPC: "2.0", ID: 1, Method: method, Params: params})`. It returns bytes, and an error only for values JSON cannot represent. When `err` is not `nil`, return `"", fmt.Errorf("encoding %s request: %w", method, err)`. `%w` wraps the original error inside yours, so the message keeps both your context and Go's own reason.
@@ -338,7 +338,7 @@ To see it work, put a temporary line in `main`, with `"fmt"`, `"time"` and `"git
 fmt.Println(rpc.NewClient("", time.Second).Call("eth_blockNumber"))
 ```
 
-`fmt.Println` accepts both values `Call` returns, so `go run .` prints the body followed by `<nil>`, the empty error. Check that it ends in `"params":[]`, then delete line 1 of the body and run again to see `"params":null`. Put line 1 back.
+`fmt.Println` accepts both values `Call` returns, so `go run .` prints the body followed by `<nil>`, the empty error. Check that it ends in `"params":[]`. Then comment out the `if params == nil { ... }` check from step 1, run again, and see `"params":null`, which is why that check exists. Put it back.
 
 ### 3.4 Send it
 
@@ -356,7 +356,13 @@ defer resp.Body.Close()
 
 Then check the HTTP status. When `resp.StatusCode != http.StatusOK`, return `fmt.Errorf("calling %s: http status %s", method, resp.Status)`. Providers send a non-200 status when you hit a rate limit or your key is wrong. For now, end with `return resp.Status, nil`.
 
-Change the temporary line in `main` to use your node, `rpc.NewClient(os.Getenv("ETH_RPC_URL"), 10*time.Second)`, add `"os"` to the imports, and run `go run .`. Expect `200 OK <nil>`.
+Change the temporary line in `main` so the client uses your node, keeping the `.Call(...)` at the end, and add `"os"` to the imports.
+
+```go
+fmt.Println(rpc.NewClient(os.Getenv("ETH_RPC_URL"), 10*time.Second).Call("eth_blockNumber"))
+```
+
+Run `go run .` and expect `200 OK <nil>`.
 
 ### 3.5 Read the reply
 
