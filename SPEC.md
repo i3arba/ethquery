@@ -218,7 +218,7 @@ It holds because hex and decimal are two ways of writing the same number, the wa
 
 To check it, you need the right answer for a random `n` without using your own code, and that is where the second opinion comes in. Go's standard library already writes numbers both ways: `fmt.Sprintf("0x%x", n)` gives hex, and `strconv.FormatUint(n, 10)` gives decimal. Many programs rely on both, so when your result disagrees with them, the bug is almost certainly yours. The tradeoff is that the test can only reach inputs the second opinion can produce, which leads to its blind spots below.
 
-The property catches mistakes that break ordinary numbers. Reading the body in base 10 instead of 16 fails it, and so does slicing off one character too many or too few with the `0x`. The backwards check you had in `isHex` during task 2.3 would also fail it on every input, since it rejected valid characters.
+The property catches mistakes that break ordinary numbers. Reading the body in base 10 instead of 16 fails it, and so does slicing off one character too many or too few with the `0x`.
 
 It misses three things, and each one is covered by another test.
 
