@@ -86,10 +86,39 @@ func (c *Client) Call(method string, params ...any) (string, error) {
 	// Close the reply when Call returns, on every path out.
 	defer resp.Body.Close()
 
-	// if the answer is not ok, return a error
+	// So far, we know that this particular call returned a string and not an error
+	// However, this string can still be wrong, and that's what we will check now
+
+	// We create a new local var name out
+	// and its type is the `response` struct
+	var out response
+	// We decode the `resp.Body` into the &out pointer
+	// So the variable above holds the decoded value
+	decodeErr := json.NewDecoder(resp.Body).Decode(&out)
+	// The decoding process could've lead to a new failure, so we need to check
+	// if the decoding succeeded and the return has an error
+	if decodeErr == nil && out.Error != nil {
+		// We say that node's request received an error
+		return "", fmt.Errorf("%s: node error %d: %s", method, out.Error.Code, out.Error.Message)
+	}
+
+	// So, then we check if the answer received from the node is ok.
 	if resp.StatusCode != http.StatusOK {
+		// If not, we return a error telling what's wrong
 		return "", fmt.Errorf("calling %s: http status %s", method, resp.Status)
 	}
 
-	return resp.Status, nil
+	// But if the decoding process errored
+	if decodeErr != nil {
+		// We bubble the wrapped error with our message
+		return "", fmt.Errorf("decoding %s response: %w", method, decodeErr)
+	}
+
+	// If there is no error, we check if the result is populated
+	if out.Result == "" {
+		// If not, we also need to return an error
+		return "", fmt.Errorf("%s result is empty:", method)
+	}
+
+	return out.Result, nil
 }
