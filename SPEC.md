@@ -443,7 +443,7 @@ if tc.wantErr != "" {
 }
 ```
 
-`err.Error()` turns the error into its message text. After this block comes the usual check for an unexpected error and `got != tc.want`. Run `go test -v ./rpc`.
+`err.Error()` turns the error into its message text. The `return` ends the row, so the code after this block only runs for rows that expect success. Those rows get the same two checks as `TestParseQuantity`: fail with `t.Fatalf` when `err != nil`, since a success row should have no error at all, then fail with `t.Errorf` when `got != tc.want`. Run `go test -v ./rpc`.
 
 ### 3.7 Check what you send
 

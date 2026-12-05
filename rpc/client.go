@@ -117,7 +117,7 @@ func (c *Client) Call(method string, params ...any) (string, error) {
 	// If there is no error, we check if the result is populated
 	if out.Result == "" {
 		// If not, we also need to return an error
-		return "", fmt.Errorf("%s result is empty:", method)
+		return "", fmt.Errorf("%s result is empty", method)
 	}
 
 	return out.Result, nil
