@@ -81,7 +81,7 @@ The request has four fields. `jsonrpc` is always `"2.0"`, `id` is any number the
 {"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Method not found"}}
 ```
 
-The node still answered with HTTP status 200 (success), even though the call failed. That matters for step 3: checking the HTTP status is not enough, your code also has to look inside the reply for an `error` field.
+Providers disagree on the HTTP status that comes with this reply. Some public nodes send 200 (success) even though the call failed, while Alchemy sends 400 (bad request). Add `-w '\nHTTP %{http_code}\n'` to the `curl` command to see which one yours sends. Either way, the useful part is the `error` field in the body, so step 3 reads the body before it trusts or blames the HTTP status.
 
 The result `0x1950eaf` is a hex quantity, a number written in base 16 with a `0x` in front. Turn it into a normal number with `printf '%d\n' 0x1950eaf` (your block will differ). Step 2 teaches Go to do that.
 
@@ -354,7 +354,7 @@ defer resp.Body.Close()
 
 `Post` needs the body as something it can read from, and `bytes.NewReader` wraps the bytes into one. Thanks to `%w`, a failed connection shows Go's reason after yours, such as "connection refused". `defer` schedules `resp.Body.Close()` to run when `Call` returns, whichever `return` it leaves through, which saves you from closing the reply on every path. It works a bit like the code after `_;` in a modifier.
 
-Then check the HTTP status. When `resp.StatusCode != http.StatusOK`, return `fmt.Errorf("calling %s: http status %s", method, resp.Status)`. Providers send a non-200 status when you hit a rate limit or your key is wrong. For now, end with `return resp.Status, nil`.
+For now, end with `return resp.Status, nil`, so you can see the status the node sent. Checking it waits for task 3.5, because the right check depends on what the body says.
 
 Change the temporary line in `main` so the client uses your node, keeping the `.Call(...)` at the end, and add `"os"` to the imports.
 
@@ -366,23 +366,26 @@ Run `go run .` and expect `200 OK <nil>`.
 
 ### 3.5 Read the reply
 
-This task decodes the JSON and checks the three ways a 200 reply can still be wrong.
+This task decodes the JSON and then decides, from the body and the HTTP status together, whether the call worked.
 
 ```go
 var out response
-err = json.NewDecoder(resp.Body).Decode(&out)
-if err != nil {
-	return "", fmt.Errorf("decoding %s response: %w", method, err)
-}
+decodeErr := json.NewDecoder(resp.Body).Decode(&out)
 ```
 
-`var out response` creates an empty `response`, and `&out` passes a pointer to it, so `Decode` can fill it in place. The line uses plain `=` instead of `:=` because `err` already exists from the `Marshal` call, and `:=` only creates new variables. Keys in the JSON that have no matching field, like `jsonrpc` and `id`, are skipped. Then check, in this order:
+`var out response` creates an empty `response`, and `&out` passes a pointer to it, so `Decode` can fill it in place. Keys in the JSON that have no matching field, like `jsonrpc` and `id`, are skipped. The error gets its own name, `decodeErr`, instead of reusing `err`, because you don't return it straight away. A failed decode only matters once you know the status was 200, so you keep it for later.
 
-1. `out.Error != nil` means the node reported an error. Return `fmt.Errorf("%s: node error %d: %s", method, out.Error.Code, out.Error.Message)`.
-2. `out.Result == ""` means there was neither an error nor a result, for example `"result": null`. Return an error saying the result is empty.
-3. Otherwise return `out.Result, nil`.
+Then check, in this order, and return at the first one that matches.
 
-Run `go run .` and expect a hex block number followed by `<nil>`. Change the method in the temporary line to `eth_foo`, run again, and expect your node-error message with code -32601, matching what `curl` showed in task 1.3 (the empty result prints as nothing in front of it). Then delete the temporary line, since tests take over from here.
+1. `decodeErr == nil && out.Error != nil` means the body was valid JSON-RPC and the node reported an error. Return `fmt.Errorf("%s: node error %d: %s", method, out.Error.Code, out.Error.Message)`. This comes first because some providers send their error with a 400 status, and the node's message ("Unsupported method", "Must be authenticated") explains more than "400 Bad Request" does.
+2. `resp.StatusCode != http.StatusOK` means the request failed with no JSON-RPC error to explain it, for example a 500 page from a broken server. Return `fmt.Errorf("calling %s: http status %s", method, resp.Status)`. Remove the status check you wrote in task 3.4 if you had one there, since this replaces it.
+3. `decodeErr != nil` means the status was 200 but the body was not JSON. Return `fmt.Errorf("decoding %s response: %w", method, decodeErr)`.
+4. `out.Result == ""` means there was neither an error nor a result, for example `"result": null`. Return `fmt.Errorf("%s: empty result", method)`.
+5. Otherwise return `out.Result, nil`.
+
+The order is the design. Reading the body first means you get the node's own explanation whenever it sends one, whatever the status. The tradeoff is that `Call` now reads the body even on failed requests, and the checks only make sense in this exact order, so moving one line breaks the logic quietly. The tests in task 3.6 have a row for each check, so they catch that.
+
+Run `go run .` and expect a hex block number followed by `<nil>`. Change the method in the temporary line to `eth_foo`, run again, and expect your node-error message, matching what `curl` showed in task 1.3. The code depends on the provider (-32601 on a public node, -32600 on Alchemy), and the empty result prints as nothing in front of it. Then delete the temporary line, since tests take over from here.
 
 ### 3.6 A fake node for tests
 
@@ -424,7 +427,8 @@ cases := []struct {
 |---|---|---|---|---|
 | result | 200 | `{"jsonrpc":"2.0","id":1,"result":"0x1b4"}` | `0x1b4` | |
 | node error | 200 | `{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"method not found"}}` | | `method not found` |
-| null result | 200 | `{"jsonrpc":"2.0","id":1,"result":null}` | | your empty-result message |
+| node error with 400 | 400 | `{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"Unsupported method"}}` | | `Unsupported method` |
+| null result | 200 | `{"jsonrpc":"2.0","id":1,"result":null}` | | `empty result` |
 | not json | 200 | `<html>hello</html>` | | `decoding` |
 | http error | 500 | `oops` | | `500` |
 
