@@ -139,3 +139,25 @@ func TestCallSendsRequest(t *testing.T) {
 		t.Fatalf("sent %s\nwant %s", got, want)
 	}
 }
+
+func TestCallTimeout(t *testing.T) {
+
+	// Creates a new test server
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Add the delay for an answer to arrive
+		time.Sleep(200 * time.Millisecond)
+
+		// Send back any valid reply, so Call doesn't fail.
+		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":"0x1"}`)
+	}))
+
+	defer server.Close()
+
+	client := NewClient(server.URL, 50*time.Millisecond)
+
+	_, err := client.Call("eth_blockNumber")
+	if err == nil {
+		t.Fatal("expected a timeout error, got none")
+	}
+	t.Log(err)
+}
