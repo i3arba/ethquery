@@ -161,3 +161,19 @@ func TestCallTimeout(t *testing.T) {
 	}
 	t.Log(err)
 }
+
+func TestCallNodeDown(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
+
+	url := server.URL
+
+	server.Close()
+
+	client := NewClient(url, time.Second)
+
+	_, err := client.Call("eth_blockNumber")
+	if err == nil {
+		t.Fatalf("expected a connection refused error, got none")
+	}
+	t.Log(err)
+}
