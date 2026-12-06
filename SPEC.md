@@ -474,7 +474,7 @@ func TestCallSendsRequest(t *testing.T) {
 
 Comparing the whole body as one string works because `encoding/json` always writes struct fields in the order you declared them. Add a second call at the end, `c.Call("eth_getBalance", "0xabc", "latest")`, and check that `got` is `{"jsonrpc":"2.0","id":1,"method":"eth_getBalance","params":["0xabc","latest"]}`.
 
-Then prove the test can fail: change `params = []any{}` to `params = nil` in `Call`, run, and see the first check fail with `"params":null`. Put it back.
+Then prove the test can fail. In `rpc/client.go`, inside the `Call` method, change `params = []any{}` to `params = nil`, run `go test ./rpc`, and see the first check fail with `"params":null`. Put it back.
 
 ### 3.8 Timeouts and a node that is down
 

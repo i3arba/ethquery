@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -82,5 +83,59 @@ func TestCall(t *testing.T) {
 				t.Errorf("got %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestCallSendsRequest check if the request body matches the expected format/data
+func TestCallSendsRequest(t *testing.T) {
+	// Holds the request body the fake server receives, which is what Call sent.
+	var got string
+	// Creates a new test server
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Read the body of the request that came in from our Client.
+		b, _ := io.ReadAll(r.Body)
+		// Save the body as text in got, so the test can check it later.
+		got = string(b)
+		// Send back any valid reply, so Call doesn't fail.
+		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":"0x1"}`)
+	}))
+	// Close the server when this test ends.
+	defer srv.Close()
+
+	// Once it's ready, we create a new Client using the srv.URL and a one-second timeout
+	c := NewClient(srv.URL, time.Second)
+
+	// FIRST CALL
+	// This runs the handler, which saves the request body in got.
+	// So, we will compare the `got` received for this method
+	// against the want we define below
+
+	// Then, we check if the client work by calling a method and checking its return
+	if _, err := c.Call("eth_blockNumber"); err != nil {
+		// If not, bubble an error with the received error and stop here.
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Otherwise, create the expected request body
+	want := `{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}`
+	// Check against the received body
+	if got != want {
+		// If it's not equal, emit an error
+		t.Errorf("sent %s\nwant %s", got, want)
+	}
+
+	// SECOND CALL
+	// It will once again run the handler and save the request body in got
+	// That new got will be compared to our new want declared below.
+	// Each call generates a new got based on the inputs/methods & param received
+
+	if _, err := c.Call("eth_getBalance", "0xabc", "latest"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Define the expected request
+	want = `{"jsonrpc":"2.0","id":1,"method":"eth_getBalance","params":["0xabc","latest"]}`
+
+	if got != want {
+		t.Fatalf("sent %s\nwant %s", got, want)
 	}
 }
