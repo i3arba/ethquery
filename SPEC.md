@@ -510,11 +510,11 @@ This task adds the exported methods `main.go` will call.
 
 | Method | Calls | With params |
 |---|---|---|
-| `BlockNumber() (string, error)` | `eth_blockNumber` | none |
-| `Balance(addr string) (string, error)` | `eth_getBalance` | `addr`, `"latest"` |
-| `GasPrice() (string, error)` | `eth_gasPrice` | none |
+| `func (c *Client) BlockNumber() (string, error)` | `eth_blockNumber` | none |
+| `func (c *Client) Balance(addr string) (string, error)` | `eth_getBalance` | `addr`, `"latest"` |
+| `func (c *Client) GasPrice() (string, error)` | `eth_gasPrice` | none |
 
-Each body is `return c.quantity(...)`. `"latest"` asks for the balance at the newest block, and a block number in hex would ask for an older one. `Balance` and `GasPrice` return wei, and converting to ether or gwei is `main.go`'s job.
+Each one starts with `(c *Client)`, like `quantity`, because it needs the client to know which node to ask, and without it `c` does not exist inside the function. Each body is `return c.quantity(...)`, for example `return c.quantity("eth_getBalance", addr, "latest")`. `"latest"` asks for the balance at the newest block, and a block number in hex would ask for an older one. `Balance` and `GasPrice` return wei, and converting to ether or gwei is `main.go`'s job.
 
 ### 4.3 Test the methods
 
