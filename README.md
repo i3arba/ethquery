@@ -2,8 +2,6 @@
 
 ethquery is a small program you run in the terminal to ask the Ethereum network three simple questions: how many blocks it has so far, how much ether an address holds, and how much it currently costs to send a transaction.
 
-This project is a work in progress. I'm building it step by step, following the plan in [SPEC.md](SPEC.md).
-
 ## What it does
 
 The program reads information from Ethereum and never changes anything. It cannot send money, needs no wallet, and never sees a private key.
@@ -12,7 +10,7 @@ Ethereum is run by many computers around the world, each called a node, that kee
 
 ## Why it exists
 
-I'm a smart contract developer learning a programming language called Go, and this is the second of seven projects I'm building to learn it. The first, [ethkit](https://github.com/i3arba/ethkit), checks addresses and converts amounts without going online. ethquery reuses both of those jobs and adds the part that talks to the network. Tools like this already exist (Foundry's `cast` is the one I use every day), and the point is to build a small one myself with nothing but what Go provides out of the box.
+I'm a smart contract developer learning a programming language called Go, and this is the second of seven projects I'm building to learn it. The first, [ethkit](https://github.com/i3arba/ethkit), checks addresses and converts amounts without going online. ethquery reuses both of those jobs and adds the part that talks to the network. Tools like this already exist (Foundry's `cast` is the one I use every day), and the point is to build a small one myself with nothing but what Go provides out of the box. I wrote every line myself, and the step-by-step plan I followed is in [SPEC.md](SPEC.md).
 
 ## How to use it
 
@@ -38,14 +36,14 @@ set -a && source .env && set +a
 After that, you type `ethquery` and the question. Each example below shows the command and, underneath it, a sample answer. Yours will differ, since the network moves on every few seconds.
 
 ```bash
-ethquery block
-# 26545839
+ethquery blockNumber
+# 26582304
 
 ethquery balance 0xd8da6bf26964af9d7eed9e03e53415d37aa96045
-# 5.801590281237777884 ETH
+# 5.836636564042253784 ETH
 
-ethquery gas
-# 0.073887492 gwei
+ethquery gasPrice
+# 0.196373845 gwei
 ```
 
 When something is wrong, ethquery says what and stops. A mistyped address is caught before anything is sent, because Ethereum addresses carry a pattern of capital letters that breaks when a character changes.
@@ -82,7 +80,8 @@ The project is small, and each part has one job.
 
 ```
 ethquery/
-├── main.go     reads what you type and prints the answer
-├── rpc/        talks to the node, and its tests
-└── SPEC.md     the step-by-step plan I'm following
+├── main.go        reads what you type and prints the answer
+├── rpc/           talks to the node, and its tests
+├── .env.example   the node setting to fill in, with a placeholder
+└── SPEC.md        the step-by-step plan I followed
 ```
